@@ -331,6 +331,8 @@ export function App() {
             rightHandLandmarks={latestSnap.rightHandLandmarks}
             leftStickX={latestSnap.leftStickX}
             leftStickY={latestSnap.leftStickY}
+            turnYaw={latestSnap.turnYaw}
+            turnPitch={latestSnap.turnPitch}
             leftActive={latestSnap.leftActive}
             subMode={gestureSubMode}
             detected={latestSnap.detected}

@@ -54,6 +54,7 @@ export class VisionPipeline {
   private latchedDodge = false;
   private latchedInteract = false;
   private latchedLockToggle = false;
+  private latchedRecenter = false;
 
   private latestSnapshot: VisionSnapshot = {
     detected: false,
@@ -75,6 +76,7 @@ export class VisionPipeline {
     dodge: false,
     interact: false,
     toggleLockOn: false,
+    recenterView: false,
     leftBadge: 'NO HAND',
     rightBadge: 'NO HAND',
     gestureLabel: 'Idle',
@@ -365,6 +367,7 @@ export class VisionPipeline {
     if (snap.dodge) this.latchedDodge = true;
     if (snap.interact) this.latchedInteract = true;
     if (snap.toggleLockOn) this.latchedLockToggle = true;
+    if (snap.recenterView) this.latchedRecenter = true;
 
     this.latestSnapshot = snap;
     if (infMs > 0) {
@@ -384,12 +387,14 @@ export class VisionPipeline {
       dodge: this.latchedDodge,
       interact: this.latchedInteract,
       toggleLockOn: this.latchedLockToggle,
+      recenterView: this.latchedRecenter,
     };
     this.latchedSlash = false;
     this.latchedHeavy = false;
     this.latchedDodge = false;
     this.latchedInteract = false;
     this.latchedLockToggle = false;
+    this.latchedRecenter = false;
     return out;
   }
 
@@ -439,6 +444,7 @@ export class VisionPipeline {
       turnYaw: 0,
       turnPitch: 0,
       toggleLockOn: false,
+      recenterView: false,
       leftBadge: 'NO HAND',
       rightBadge: 'NO HAND',
       gestureLabel: 'Idle (Keyboard Mode)',

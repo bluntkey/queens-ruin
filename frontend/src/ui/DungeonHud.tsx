@@ -172,15 +172,15 @@ export const DungeonHud: React.FC<DungeonHudProps> = ({
         />
       )}
 
-      {/* Live Two-Handed / Gesture Feedback Pills */}
+      {/* Live Two-Handed / Face Accessibility Feedback Pills */}
       {hud.controlMode === 'accessibility' && (
         <div className="gesture-feedback-bar">
           <span className="gf-pill left">
-            LEFT: <b>{hud.leftBadge}</b>
+            {hud.gestureSubMode === 'head' ? 'FACE' : 'LEFT'}: <b>{hud.leftBadge}</b>
             {hud.lockedBossName ? ` [LOCKED ON: ${hud.lockedBossName}]` : ''}
           </span>
           <span className="gf-pill right">
-            RIGHT: <b>{hud.rightBadge}</b>
+            {hud.gestureSubMode === 'head' ? 'ACTION' : 'RIGHT'}: <b>{hud.rightBadge}</b>
           </span>
         </div>
       )}
@@ -208,6 +208,12 @@ export const DungeonHud: React.FC<DungeonHudProps> = ({
               : ''}
           <b>WASD</b> Move | <b>O K L ;</b> Look | <b>I</b> Slash (Hold Heavy) |{' '}
           <b>P</b> Dodge | <b>E</b> Interact
+          {hud.controlMode === 'accessibility' && (
+            <>
+              {' '}
+              | <b>[C]</b> Center View
+            </>
+          )}
         </span>
       </div>
 

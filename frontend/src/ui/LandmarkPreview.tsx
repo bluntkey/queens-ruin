@@ -8,6 +8,8 @@ interface LandmarkPreviewProps {
   rightHandLandmarks: Point3D[];
   leftStickX: number;
   leftStickY: number;
+  turnYaw: number;
+  turnPitch: number;
   leftActive: boolean;
   subMode: GestureSubMode;
   detected: boolean;
@@ -31,6 +33,8 @@ export const LandmarkPreview: React.FC<LandmarkPreviewProps> = ({
   rightHandLandmarks,
   leftStickX,
   leftStickY,
+  turnYaw,
+  turnPitch,
   leftActive,
   subMode,
   detected,
@@ -156,7 +160,39 @@ export const LandmarkPreview: React.FC<LandmarkPreviewProps> = ({
       ctx.arc(mx(p.x), my(p.y), 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
-  }, [videoRef, landmarks, leftHandLandmarks, rightHandLandmarks, leftStickX, leftStickY, leftActive, subMode, detected]);
+
+    // Clear Face Directional Polarity Indicators
+    const fwdActive = leftStickY < -0.15 || turnPitch > 0.15;
+    const backActive = leftStickY > 0.15 || turnPitch < -0.15;
+    const leftDirActive = leftStickX < -0.15 || turnYaw > 0.15;
+    const rightDirActive = leftStickX > 0.15 || turnYaw < -0.15;
+
+    ctx.font = '700 9.5px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = fwdActive ? '#fbbf24' : 'rgba(148, 163, 184, 0.65)';
+    ctx.fillText('↑ W', w * 0.5, 13);
+    ctx.fillStyle = backActive ? '#fbbf24' : 'rgba(148, 163, 184, 0.65)';
+    ctx.fillText('↓ S', w * 0.5, h - 7);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = leftDirActive ? '#38bdf8' : 'rgba(148, 163, 184, 0.65)';
+    ctx.fillText('← L', 7, h * 0.5 + 3);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = rightDirActive ? '#38bdf8' : 'rgba(148, 163, 184, 0.65)';
+    ctx.fillText('R →', w - 7, h * 0.5 + 3);
+  }, [
+    videoRef,
+    landmarks,
+    leftHandLandmarks,
+    rightHandLandmarks,
+    leftStickX,
+    leftStickY,
+    turnYaw,
+    turnPitch,
+    leftActive,
+    subMode,
+    detected,
+  ]);
 
   return <canvas ref={canvasRef} width={190} height={126} className="pip-cam-canvas" />;
 };

@@ -38,6 +38,9 @@ export interface EngineCallbacks {
 }
 
 const PITCH_LIMIT = (75 * Math.PI) / 180;
+const ACC_PITCH_MIN = -0.55;
+const ACC_PITCH_MAX = 0.45;
+const LOCK_PITCH_LIMIT = 0.15;
 
 // Module-level pre-allocated scratch math objects (zero per-frame heap allocations)
 const _fwd = new THREE.Vector3();
@@ -258,7 +261,9 @@ export class QueensRuinEngine {
     const onMouseMove = (e: MouseEvent) => {
       if (this.phase !== 'playing' || !this.pointerLocked) return;
       this.yaw -= e.movementX * 0.0024;
-      this.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, this.pitch - e.movementY * 0.0021));
+      const minP = this.controlMode === 'accessibility' ? ACC_PITCH_MIN : -PITCH_LIMIT;
+      const maxP = this.controlMode === 'accessibility' ? ACC_PITCH_MAX : PITCH_LIMIT;
+      this.pitch = Math.max(minP, Math.min(maxP, this.pitch - e.movementY * 0.0021));
     };
 
     const onMouseDown = (e: MouseEvent) => {
@@ -460,10 +465,12 @@ export class QueensRuinEngine {
     let visDodge = false;
     let visInteract = false;
     let visToggleLock = false;
+    let visRecenter = false;
 
     if (this.controlMode === 'accessibility') {
       const snap = this.callbacks.vision.consumeForGameLoop();
-      const lerpAmt = Math.min(1, dt * 11);
+      const baseSmooth = this.gestureSubMode === 'head' ? 0.28 : 0.22;
+      const lerpAmt = Math.min(1, baseSmooth * (dt * 60));
       this.smoothVisFwd = THREE.MathUtils.lerp(this.smoothVisFwd, snap.moveForward, lerpAmt);
       this.smoothVisStrafe = THREE.MathUtils.lerp(this.smoothVisStrafe, snap.moveStrafe, lerpAmt);
       this.smoothVisYaw = THREE.MathUtils.lerp(this.smoothVisYaw, snap.turnYaw, lerpAmt);
@@ -476,6 +483,7 @@ export class QueensRuinEngine {
       visDodge = snap.dodge;
       visInteract = snap.interact;
       visToggleLock = snap.toggleLockOn;
+      visRecenter = snap.recenterView;
     } else {
       this.visChargePct = 0;
       this.visLeftBadge = 'NO HAND';
@@ -484,10 +492,11 @@ export class QueensRuinEngine {
 
     const zone = getZoneAtPos(this.playerPos.x, this.playerPos.z);
     const aliveInZone = this.bossMgr.getArenaAliveBosses(zone.id);
+    const activeArenaZone: ZoneId = aliveInZone[0]?.arenaId ?? zone.id;
 
     // Boss Target Lock-On (Auto-engages in arenas during Accessibility Mode; Left Pinch toggles/switches)
     if (this.controlMode === 'accessibility' && aliveInZone.length > 0) {
-      if (this.lastZoneId !== zone.id) {
+      if (this.lastZoneId !== activeArenaZone) {
         this.bossLockManualOffZone = null;
         this.bossLockTargetIdx = 0;
         this.bossLockActive = true;
@@ -503,13 +512,13 @@ export class QueensRuinEngine {
             this.bossLockTargetIdx += 1;
           } else {
             this.bossLockActive = false;
-            this.bossLockManualOffZone = zone.id;
+            this.bossLockManualOffZone = activeArenaZone;
           }
         } else {
           this.bossLockActive = !this.bossLockActive;
-          this.bossLockManualOffZone = this.bossLockActive ? null : zone.id;
+          this.bossLockManualOffZone = this.bossLockActive ? null : activeArenaZone;
         }
-      } else if (this.bossLockManualOffZone !== zone.id && !this.bossLockActive) {
+      } else if (this.bossLockManualOffZone !== activeArenaZone && !this.bossLockActive) {
         this.bossLockActive = true;
       }
     } else {
@@ -518,11 +527,23 @@ export class QueensRuinEngine {
         this.bossLockManualOffZone = null;
       }
     }
-    this.lastZoneId = zone.id;
+    this.lastZoneId = activeArenaZone;
 
-    // 1. 360° Free-Look: O (Pitch+), L (Pitch-), K (Yaw+), Semicolon (Yaw-) or Boss Lock-On
+    // 1. Camera Look, Boss Target Lock-On & Accessibility Horizon Safety
     const keyTurn = (this.keys.has('KeyK') ? 1 : 0) - (this.keys.has('Semicolon') ? 1 : 0);
     const keyPitch = (this.keys.has('KeyO') ? 1 : 0) - (this.keys.has('KeyL') ? 1 : 0);
+
+    if (
+      this.justPressed('KeyC') ||
+      (this.controlMode === 'accessibility' &&
+        visRecenter &&
+        aliveInZone.length === 0 &&
+        Math.abs(this.pitch) > 0.03)
+    ) {
+      this.pitch = 0;
+      this.smoothVisPitch = 0;
+      this.showBanner('VIEW RE-CENTERED');
+    }
 
     if (
       this.controlMode === 'accessibility' &&
@@ -541,16 +562,28 @@ export class QueensRuinEngine {
 
       const horizDist = Math.max(0.5, Math.hypot(dx, dz));
       const targetPitch = Math.max(
-        -PITCH_LIMIT,
-        Math.min(PITCH_LIMIT, Math.atan2(target.pos.y + 1.15 - (this.playerPos.y + 1.62), horizDist))
+        -LOCK_PITCH_LIMIT,
+        Math.min(LOCK_PITCH_LIMIT, Math.atan2(target.pos.y + 1.15 - (this.playerPos.y + 1.62), horizDist))
       );
       this.pitch = THREE.MathUtils.lerp(this.pitch, targetPitch, Math.min(1, dt * 7.5));
-    } else {
+      this.pitch = Math.max(ACC_PITCH_MIN, Math.min(ACC_PITCH_MAX, this.pitch));
+    } else if (this.controlMode === 'accessibility') {
       this.lockedBossName = null;
       const totalYawInput = keyTurn !== 0 ? keyTurn : this.smoothVisYaw;
       const totalPitchInput = keyPitch !== 0 ? keyPitch : this.smoothVisPitch;
       this.yaw += totalYawInput * 2.15 * dt;
-      this.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, this.pitch + totalPitchInput * 1.65 * dt));
+
+      if (keyPitch === 0 && Math.abs(this.smoothVisPitch) < 0.05) {
+        this.pitch = THREE.MathUtils.lerp(this.pitch, 0, Math.min(1, dt * 3.0));
+        if (Math.abs(this.pitch) < 0.004) this.pitch = 0;
+      } else {
+        this.pitch += totalPitchInput * 1.45 * dt;
+      }
+      this.pitch = Math.max(ACC_PITCH_MIN, Math.min(ACC_PITCH_MAX, this.pitch));
+    } else {
+      this.lockedBossName = null;
+      this.yaw += keyTurn * 2.15 * dt;
+      this.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, this.pitch + keyPitch * 1.65 * dt));
     }
 
     // 2. Omnidirectional Movement (WASD / Arrows + Accessibility Gesture Move)

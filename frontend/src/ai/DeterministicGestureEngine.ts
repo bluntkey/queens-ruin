@@ -25,6 +25,8 @@ export class DeterministicGestureEngine {
   private prevPitchMetric = 0.16;
   private blinkHoldStartMs = 0;
   private blinkInteractFired = false;
+  private neutralHoldStartMs = 0;
+  private neutralRecenterFired = false;
 
   // Left-hand lock-on pinch debounce state
   private leftPinchSinceMs = 0;
@@ -47,6 +49,8 @@ export class DeterministicGestureEngine {
     this.prevPitchMetric = 0.16;
     this.blinkHoldStartMs = 0;
     this.blinkInteractFired = false;
+    this.neutralHoldStartMs = 0;
+    this.neutralRecenterFired = false;
     this.resetHands();
   }
 
@@ -129,27 +133,28 @@ export class DeterministicGestureEngine {
     const eyeMidX = (leftEye.x + rightEye.x) * 0.5;
     const eyeMidY = (leftEye.y + rightEye.y) * 0.5;
 
-    // Head Yaw -> Turn Camera Left/Right (mirrored natural turn with deadzone)
-    const rawYaw = ((eyeMidX - nose.x) / eyeDist) * 2.5;
-    const turnYaw = this.deadzone(rawYaw, 0.2);
+    // Head Yaw -> Turn Camera Left/Right (mirrored natural polarity, 1.8x gain, crisp 0.07 deadzone)
+    // Raw camera image is un-mirrored: turning physical Left moves nose to viewer-right (+x > eyeMidX).
+    const rawYaw = ((nose.x - eyeMidX) / eyeDist) * 4.5;
+    const turnYaw = this.deadzone(rawYaw, 0.07);
 
-    // Head Pitch -> Look Up/Down
+    // Head Pitch -> Look Up/Down (wider 0.14 deadzone so forward walk lean does not pull ceiling/floor)
     const pitchMetric = (nose.y - eyeMidY) / faceH;
-    const rawPitch = (0.16 - pitchMetric) * 5.0;
-    const turnPitch = this.deadzone(rawPitch, 0.24);
+    const rawPitch = (0.16 - pitchMetric) * 4.2;
+    const turnPitch = this.deadzone(rawPitch, 0.14);
 
     // Sharp downward nod detection (for secondary Dodge trigger)
     const pitchDrop = pitchMetric - this.prevPitchMetric;
     this.prevPitchMetric = pitchMetric;
-    const sharpNod = pitchDrop > 0.055;
+    const sharpNod = pitchDrop > 0.05;
 
-    // Head Roll Left/Right -> Strafe Left/Right
+    // Head Roll Left/Right -> Strafe Left/Right (1.8x gain, crisp 0.07 deadzone)
     const roll = Math.atan2(rightEye.y - leftEye.y, rightEye.x - leftEye.x);
-    const moveStrafe = this.deadzone(-roll * 2.8, 0.22);
+    const moveStrafe = this.deadzone(-roll * 5.0, 0.07);
 
-    // Head Lean Forward/Back -> Walk Forward/Backward
-    const forwardTilt = (nose.y - 0.52) * 3.4;
-    const moveForward = this.deadzone(forwardTilt, 0.22);
+    // Head Lean Forward/Back -> Walk Forward/Backward (1.8x gain, crisp 0.07 deadzone)
+    const forwardTilt = (nose.y - 0.52) * 6.1;
+    const moveForward = this.deadzone(forwardTilt, 0.07);
 
     // Mouth Open -> Normal Slash (quick tap) vs Heavy Attack (wide open >350ms)
     const mouthRatio = Math.hypot(lowerLip.x - upperLip.x, lowerLip.y - upperLip.y) / faceH;
@@ -188,7 +193,7 @@ export class DeterministicGestureEngine {
     const dodge = (eyebrowHigh && !this.prevEyebrowHigh) || sharpNod;
     this.prevEyebrowHigh = eyebrowHigh;
 
-    // 1.5-Second Eye Blink Hold -> Interact
+    // 1.2-Second Eye Blink Hold -> Interact
     const eyeOpen =
       ((Math.abs(leftLidB.y - leftLidT.y) + Math.abs(rightLidB.y - rightLidT.y)) * 0.5) / faceH;
     let interact = false;
@@ -196,7 +201,7 @@ export class DeterministicGestureEngine {
       if (this.blinkHoldStartMs === 0) {
         this.blinkHoldStartMs = nowMs;
         this.blinkInteractFired = false;
-      } else if (!this.blinkInteractFired && nowMs - this.blinkHoldStartMs >= 1500) {
+      } else if (!this.blinkInteractFired && nowMs - this.blinkHoldStartMs >= 1200) {
         interact = true;
         this.blinkInteractFired = true;
         this.lastInteractAt = nowMs;
@@ -204,6 +209,29 @@ export class DeterministicGestureEngine {
     } else {
       this.blinkHoldStartMs = 0;
       this.blinkInteractFired = false;
+    }
+
+    // Hold Neutral Face for 1.0s -> Re-Center Camera Pitch
+    let recenterView = false;
+    const isNeutralFace =
+      !mouthOpen &&
+      !eyebrowHigh &&
+      eyeOpen >= 0.017 &&
+      Math.abs(turnYaw) < 0.05 &&
+      Math.abs(turnPitch) < 0.05 &&
+      Math.abs(moveForward) < 0.05 &&
+      Math.abs(moveStrafe) < 0.05;
+    if (isNeutralFace) {
+      if (this.neutralHoldStartMs === 0) {
+        this.neutralHoldStartMs = nowMs;
+        this.neutralRecenterFired = false;
+      } else if (!this.neutralRecenterFired && nowMs - this.neutralHoldStartMs >= 1000) {
+        recenterView = true;
+        this.neutralRecenterFired = true;
+      }
+    } else {
+      this.neutralHoldStartMs = 0;
+      this.neutralRecenterFired = false;
     }
 
     let gestureLabel = 'Neutral Guard';
@@ -215,14 +243,16 @@ export class DeterministicGestureEngine {
     else if (Math.abs(moveForward) > 0.1 || Math.abs(moveStrafe) > 0.1) gestureLabel = 'Head Tilt → Move';
     else if (Math.abs(turnYaw) > 0.1 || Math.abs(turnPitch) > 0.1) gestureLabel = 'Head Look → Camera';
 
-    let leftBadge = 'IDLE';
-    if (Math.abs(moveForward) > 0.15 || Math.abs(moveStrafe) > 0.15) {
+    let leftBadge = 'NEUTRAL';
+    if (Math.abs(moveForward) > 0.12 || Math.abs(moveStrafe) > 0.12 || Math.abs(turnYaw) > 0.12) {
       const dirs: string[] = [];
-      if (moveForward > 0.15) dirs.push('W');
-      else if (moveForward < -0.15) dirs.push('S');
-      if (moveStrafe < -0.15) dirs.push('A');
-      else if (moveStrafe > 0.15) dirs.push('D');
-      leftBadge = dirs.join('+') || 'MOVE';
+      if (moveForward > 0.12) dirs.push('W↑');
+      else if (moveForward < -0.12) dirs.push('S↓');
+      if (moveStrafe < -0.12) dirs.push('A←');
+      else if (moveStrafe > 0.12) dirs.push('D→');
+      if (turnYaw > 0.12) dirs.push('TURN ←');
+      else if (turnYaw < -0.12) dirs.push('TURN →');
+      leftBadge = dirs.join(' ') || 'MOVE';
     }
     const rightBadge = gestureLabel;
 
@@ -246,6 +276,7 @@ export class DeterministicGestureEngine {
       dodge,
       interact,
       toggleLockOn: false,
+      recenterView,
       leftBadge,
       rightBadge,
       gestureLabel,
@@ -440,6 +471,21 @@ export class DeterministicGestureEngine {
       this.resetRightHand();
     }
 
+    // Hold Open Palm (5 Fingers) for 1.0s -> Re-Center Camera Pitch outside combat
+    let recenterView = false;
+    if (rightActive && this.rightConfirmedPose === 'palm' && Math.abs(moveForward) < 0.12 && Math.abs(moveStrafe) < 0.12) {
+      if (this.neutralHoldStartMs === 0) {
+        this.neutralHoldStartMs = nowMs;
+        this.neutralRecenterFired = false;
+      } else if (!this.neutralRecenterFired && nowMs - this.neutralHoldStartMs >= 1000) {
+        recenterView = true;
+        this.neutralRecenterFired = true;
+      }
+    } else {
+      this.neutralHoldStartMs = 0;
+      this.neutralRecenterFired = false;
+    }
+
     const gestureLabel = `L:${leftBadge} · R:${rightBadge}`;
 
     return {
@@ -462,6 +508,7 @@ export class DeterministicGestureEngine {
       dodge,
       interact,
       toggleLockOn,
+      recenterView,
       leftBadge,
       rightBadge,
       gestureLabel,
@@ -496,6 +543,7 @@ export class DeterministicGestureEngine {
       dodge: false,
       interact: false,
       toggleLockOn: false,
+      recenterView: false,
       leftBadge: 'NO HAND',
       rightBadge: 'NO HAND',
       gestureLabel: 'Searching...',

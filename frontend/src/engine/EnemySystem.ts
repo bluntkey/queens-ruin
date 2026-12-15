@@ -126,6 +126,7 @@ export class ArenaBossManager {
   private twinActiveIdx: 0 | 1 = 0;
   private twinCycleCount = 0;
   private twinCrossMode = false;
+  private engagedArena: ArenaId | null = null;
 
   constructor(scene: THREE.Scene, assets: AssetBank, audio: DungeonAudio) {
     this.scene = scene;
@@ -236,6 +237,7 @@ export class ArenaBossManager {
   }
 
   resetDynamicState() {
+    this.engagedArena = null;
     for (const b of this.bosses) {
       b.mixer.stopAllAction();
       this.scene.remove(b.root);
@@ -521,18 +523,30 @@ export class ArenaBossManager {
     }
   }
 
-  getArenaAliveBosses(zone: ZoneId): BossEntity[] {
-    if (zone === 'hub' || zone === 'sanctum_end' || this.defeatedArenas.has(zone)) {
-      return [];
+  private resolveEffectiveArena(zone: ZoneId): ArenaId | null {
+    if (zone !== 'hub' && zone !== 'sanctum_end' && !this.defeatedArenas.has(zone)) {
+      this.engagedArena = zone;
     }
-    return this.bosses.filter((b) => b.arenaId === zone && b.hp > 0 && b.state !== 'DEAD');
+    if (this.engagedArena && !this.defeatedArenas.has(this.engagedArena)) {
+      return this.engagedArena;
+    }
+    if (zone !== 'hub' && zone !== 'sanctum_end' && !this.defeatedArenas.has(zone)) {
+      return zone;
+    }
+    return null;
+  }
+
+  getArenaAliveBosses(zone: ZoneId): BossEntity[] {
+    const arena = this.resolveEffectiveArena(zone);
+    if (!arena) return [];
+    return this.bosses.filter((b) => b.arenaId === arena && b.hp > 0 && b.state !== 'DEAD');
   }
 
   getActiveBossHud(zone: ZoneId): ActiveBossHud | null {
-    if (zone === 'hub' || zone === 'sanctum_end') return null;
-    if (this.defeatedArenas.has(zone)) return null;
+    const arena = this.resolveEffectiveArena(zone);
+    if (!arena) return null;
 
-    if (zone === 'twins') {
+    if (arena === 'twins') {
       const twins = this.bosses.filter((b) => b.arenaId === 'twins');
       const totalHp = twins.reduce((s, b) => s + Math.max(0, b.hp), 0);
       const totalMax = twins.reduce((s, b) => s + b.maxHp, 0);
@@ -547,7 +561,7 @@ export class ArenaBossManager {
       };
     }
 
-    const boss = this.bosses.find((b) => b.arenaId === zone && b.hp > 0);
+    const boss = this.bosses.find((b) => b.arenaId === arena && b.hp > 0);
     if (!boss) return null;
     const subtitles: Record<ArenaId, string> = {
       ember: 'Ranged Pyromancer · 5-Hit Duel',
@@ -556,9 +570,9 @@ export class ArenaBossManager {
       twins: 'Duo',
     };
     return {
-      arenaId: zone,
+      arenaId: arena,
       name: boss.name.toUpperCase(),
-      subtitle: boss.staggered ? 'STAGGERED — STRIKE NOW!' : subtitles[zone],
+      subtitle: boss.staggered ? 'STAGGERED — STRIKE NOW!' : subtitles[arena],
       hp: boss.hp,
       maxHp: boss.maxHp,
       staggered: boss.staggered,
@@ -639,6 +653,9 @@ export class ArenaBossManager {
     }
 
     this.defeatedArenas.add(arenaId);
+    if (this.engagedArena === arenaId) {
+      this.engagedArena = null;
+    }
     const keyItem = this.keyPickups.find((k) => k.arenaId === arenaId);
     if (keyItem) {
       keyItem.active = true;
@@ -664,12 +681,24 @@ export class ArenaBossManager {
       k.mesh.position.y = k.pos.y + Math.sin(nowMs * 0.004) * 0.14;
     }
 
+    // Hysteresis: once an arena boss is engaged, keep it awake until defeated
+    // or until the player returns all the way to the Central Healing Monument (< 5.0m).
+    if (activeZone !== 'hub' && activeZone !== 'sanctum_end' && !this.defeatedArenas.has(activeZone)) {
+      this.engagedArena = activeZone;
+    } else if (this.engagedArena) {
+      const distToHubCenter = Math.hypot(playerPos.x, playerPos.z);
+      if (distToHubCenter < 5.0 || this.defeatedArenas.has(this.engagedArena)) {
+        this.engagedArena = null;
+      }
+    }
+    const effectiveArena = this.engagedArena;
+
     for (let i = 0; i < this.bosses.length; i++) {
       const b = this.bosses[i];
       b.mixer.update(dt);
       if (b.state === 'DEAD') continue;
 
-      if (activeZone !== b.arenaId) {
+      if (effectiveArena !== b.arenaId) {
         this.playAnim(b, b.arenaId === 'astral' ? 'Jump_Idle' : 'Idle');
         continue;
       }
@@ -681,7 +710,7 @@ export class ArenaBossManager {
       }
     }
 
-    if (activeZone === 'twins' && !this.defeatedArenas.has('twins')) {
+    if (effectiveArena === 'twins' && !this.defeatedArenas.has('twins')) {
       this.updateTwinNailmasters(dt, playerPos, onHitPlayer);
     }
 

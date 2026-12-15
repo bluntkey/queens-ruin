@@ -17,6 +17,7 @@ const TWO_HAND_RIGHT: Array<{ gesture: string; action: string }> = [
   { gesture: 'Closed Fist (Hold 0.35s)', action: 'Heavy Attack' },
   { gesture: 'Peace Sign (2 Fingers)', action: 'Dodge (P)' },
   { gesture: 'Thumbs Up', action: 'Interact (E)' },
+  { gesture: 'Hold Open Palm (1s) / [C]', action: 'Center View' },
 ];
 
 const FACE_FALLBACK_ROWS: Array<{ gesture: string; action: string }> = [
@@ -25,7 +26,8 @@ const FACE_FALLBACK_ROWS: Array<{ gesture: string; action: string }> = [
   { gesture: 'Quick Mouth Open / Jaw Tap', action: 'Normal Slash (I)' },
   { gesture: 'Wide Mouth Open (>350ms)', action: 'Heavy Attack' },
   { gesture: 'Quick Eyebrow Raise / Nod', action: 'Dodge (P)' },
-  { gesture: '1.5s Eye Blink Hold', action: 'Interact (E)' },
+  { gesture: '1.2s Eye Blink Hold', action: 'Interact (E)' },
+  { gesture: 'Hold Neutral (1s) / [C]', action: 'Center View' },
 ];
 
 export const FixedGestureKeymap: React.FC<FixedGestureKeymapProps> = ({

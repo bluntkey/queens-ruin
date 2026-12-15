@@ -53,6 +53,7 @@ export interface VisionSnapshot {
   dodge: boolean;        // edge trigger
   interact: boolean;     // edge trigger
   toggleLockOn: boolean; // edge trigger (Left Thumb+Index Pinch)
+  recenterView: boolean; // edge trigger (1.0s Neutral / Open Palm outside combat)
   leftBadge: string;     // e.g. "W+A" or "PINCH → LOCK"
   rightBadge: string;    // e.g. "PALM · READY" or "PEACE → DODGE"
   gestureLabel: string;
