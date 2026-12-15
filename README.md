@@ -11,15 +11,16 @@ A first-person 3D retro-fantasy action-RPG inspired by *Queen's Domain* and *Kin
 
 | Title Screen & Mode Selector | Two-Handed Accessibility HUD |
 | :---: | :---: |
-| ![Title Screen](img/title-screen.png) | ![Two-Handed Accessibility HUD](img/accessibility-hud.png) |
+| ![Title Screen](img/title-screen.png) | ![Accessibility HUD](img/accessbility-hud.png) |
 | *Instant toggle between Normal Keyboard Mode and Accessibility Mode* | *Left Hand = Navigation + Boss Lock-On · Right Hand = Combat Poses* |
 
-| Four-Boss Arena Gauntlet | Intel® AI Telemetry & Benchmark HUD |
+| First Boss | Second Boss |
 | :---: | :---: |
 | ![Boss Arena Fight 1](img/boss1.png) | ![Boss Arena Fight 2](img/boss2.png) | ![Boss Arena Fight 3](img/boss3.png) | ![Boss Arena Fight 4](img/boss4.png) |
-| *First-person stamina swordplay with automatic Boss Target Lock-On* | *Real-time FPS, inference latency (ms), and OpenVINO benchmark metrics* |
-
-*(Tip: Place your 4 `.png` captures inside `docs/screenshots/` before pushing to GitHub.)*
+| Third Boss | Fourth Boss |
+| :---: | :---: |
+| ![Boss Arena Fight 3](img/boss3.png) | ![Boss Arena Fight 4](img/boss4.png) |
+| *First-person stamina swordplay with automatic Boss Target Lock-On* | *Real-time FPS, inference latency (ms), and OpenVINO benchmark metrics in corner* |
 
 ---
 
