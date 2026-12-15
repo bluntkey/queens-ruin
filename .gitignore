@@ -1,0 +1,15 @@
+# Dependencies & builds
+node_modules/
+frontend/dist/
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Generated OpenVINO IR / ONNX artifacts (regenerated automatically)
+openvino-backend/models/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.vscode/

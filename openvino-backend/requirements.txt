@@ -1,0 +1,8 @@
+openvino>=2024.4.0
+onnx>=1.16.0
+onnxruntime>=1.19.0
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+opencv-python>=4.10.0
+mediapipe>=0.10.14
+numpy>=1.26.0
